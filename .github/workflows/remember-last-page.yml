@@ -1,0 +1,41 @@
+name: Validate remember last page
+on:
+  push:
+    branches: [ci/remember-last-page]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'theking90000/nesos'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 515a93ccb30fdd518d1cfdc7afab51163dbd908b
+          persist-credentials: false
+      - name: Verify Apple silicon and Xcode
+        run: |
+          git rev-parse HEAD
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          test "$(xcodebuild -version | awk '/^Xcode / {print int($2)}')" -ge 26
+          xcrun --find xcstringstool
+      - name: Build and test
+        run: swift build && swift test
+      - name: Package ad hoc app
+        env:
+          NESOS_SIGN_IDENTITY: '-'
+        run: |
+          bash scripts/build-app.sh
+          codesign --verify --deep --strict build/Nesos.app
+          ditto -c -k --keepParent build/Nesos.app Nesos-515a93c.zip
+          shasum -a 256 Nesos-515a93c.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Nesos-515a93c-arm64
+          path: Nesos-515a93c.zip
+          if-no-files-found: error
+          retention-days: 7
